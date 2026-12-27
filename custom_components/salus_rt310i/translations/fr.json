@@ -1,0 +1,129 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connexion à Salus",
+        "description": "Utilisez l'e-mail et le mot de passe de l'application officielle Salus RT310i. Tous les thermostats associés au compte sont ajoutés. Seule une empreinte MD5 du mot de passe est enregistrée.",
+        "data": {
+          "username": "E-mail",
+          "password": "Mot de passe"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnexion à Salus",
+        "description": "Le cloud Salus a refusé les identifiants enregistrés pour {username}. Saisissez le mot de passe actuel.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "E-mail ou mot de passe incorrect, ou compte pas encore activé.",
+      "cannot_connect": "Impossible de joindre le cloud Salus. Réessayez plus tard.",
+      "no_devices": "Aucun thermostat n'est associé à ce compte. Ajoutez-en un d'abord dans l'application officielle."
+    },
+    "abort": {
+      "already_configured": "Ce compte Salus est déjà configuré.",
+      "reauth_successful": "Reconnexion réussie.",
+      "wrong_account": "Il s'agit d'un autre compte Salus."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options Salus RT310i",
+        "data": {
+          "scan_interval": "Intervalle d'interrogation",
+          "auto_resume_schedule": "Revenir au programme au début de la période suivante",
+          "away_duration_days": "Durée du préréglage d'absence (vacances)"
+        },
+        "data_description": {
+          "scan_interval": "Fréquence de lecture du thermostat depuis le cloud, en secondes.",
+          "auto_resume_schedule": "En mode programme, un changement de température est une dérogation temporaire. Si cette option est activée, la dérogation prend fin au début de la période suivante du programme, comme dans l'application officielle.",
+          "away_duration_days": "Choisir le préréglage d'absence démarre immédiatement des vacances de ce nombre de jours. Utilisez l'action set_holiday pour des dates précises."
+        }
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "schedule": "Programme",
+              "temporary_override": "Dérogation temporaire",
+              "manual": "Manuel",
+              "away": "Vacances"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "room_temperature": { "name": "Température ambiante" },
+      "target_temperature": { "name": "Température de consigne" },
+      "frost_protection_temperature": { "name": "Température hors-gel" },
+      "signal_strength": { "name": "Force du signal" },
+      "last_report": { "name": "Dernière mesure reçue" }
+    },
+    "binary_sensor": {
+      "relay": { "name": "Chauffage" },
+      "frost_protection": { "name": "Hors-gel actif" },
+      "holiday": { "name": "Vacances" }
+    }
+  },
+  "exceptions": {
+    "thermostat_off": { "message": "Le thermostat est éteint. Allumez-le avant de régler une température." },
+    "holiday_active": { "message": "Le mode vacances est actif. Annulez-le avant de régler une température." },
+    "unsupported_hvac_mode": { "message": "Le mode {mode} n'est pas pris en charge." },
+    "unsupported_preset": { "message": "Le préréglage {preset} n'est pas pris en charge." },
+    "holiday_end_before_start": { "message": "La fin des vacances doit être postérieure à leur début." },
+    "command_not_applied": { "message": "Le thermostat n'a pas appliqué la modification. Vérifiez-le dans l'application Salus et réessayez." },
+    "invalid_schedule": { "message": "Programme non valide : {error}" }
+  },
+  "selector": {
+    "schedule_type": {
+      "options": {
+        "all": "Identique tous les jours",
+        "5_2": "Semaine / week-end (5/2)",
+        "individual": "Chaque jour séparément"
+      }
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Définir le programme",
+      "description": "Écrit le programme de chauffage hebdomadaire. Chaque jour comporte 1 à 6 périodes : une heure de début (minutes par pas de 10) et une température (5-35 °C, par pas de 0,5). Les jours omis conservent leurs périodes actuelles.",
+      "fields": {
+        "schedule_type": { "name": "Type de programme", "description": "Façon de regrouper les jours. Par défaut, le type actuel." },
+        "all_days": { "name": "Tous les jours", "description": "Périodes pour tous les jours (type all)." },
+        "weekdays": { "name": "Semaine", "description": "Périodes du lundi au vendredi (type 5_2)." },
+        "weekend": { "name": "Week-end", "description": "Périodes du samedi et du dimanche (type 5_2)." },
+        "monday": { "name": "Lundi", "description": "Périodes du lundi (type individual)." },
+        "tuesday": { "name": "Mardi", "description": "Périodes du mardi (type individual)." },
+        "wednesday": { "name": "Mercredi", "description": "Périodes du mercredi (type individual)." },
+        "thursday": { "name": "Jeudi", "description": "Périodes du jeudi (type individual)." },
+        "friday": { "name": "Vendredi", "description": "Périodes du vendredi (type individual)." },
+        "saturday": { "name": "Samedi", "description": "Périodes du samedi (type individual)." },
+        "sunday": { "name": "Dimanche", "description": "Périodes du dimanche (type individual)." }
+      }
+    },
+    "set_holiday": {
+      "name": "Définir les vacances",
+      "description": "Maintient la température hors-gel entre deux moments, à l'heure locale du thermostat.",
+      "fields": {
+        "start": { "name": "Début", "description": "Début des vacances. Par défaut, maintenant." },
+        "end": { "name": "Fin", "description": "Fin des vacances." }
+      }
+    },
+    "cancel_holiday": {
+      "name": "Annuler les vacances",
+      "description": "Met fin au mode vacances."
+    },
+    "resume_schedule": {
+      "name": "Reprendre le programme",
+      "description": "Met fin à une dérogation temporaire, au mode manuel ou à l'arrêt, et suit de nouveau le programme hebdomadaire."
+    }
+  }
+}
