@@ -19,6 +19,16 @@ if importlib.util.find_spec("aiohttp") is None and "aiohttp" not in sys.modules:
     stub.ClientTimeout = lambda total: total
     sys.modules["aiohttp"] = stub
 
+
+def _run_async(coroutine):
+    """Like asyncio.run, but leaves the current event loop to the Home Assistant fixtures."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coroutine)
+    finally:
+        loop.close()
+
+
 PACKAGE = "salus_rt310i_commands_test"
 PACKAGE_DIR = Path(__file__).parent.parent / "custom_components" / "salus_rt310i"
 
@@ -86,7 +96,7 @@ def _run(cloud, *steps):
         assert runner.pending == {}
         return outcome
 
-    return asyncio.run(go())
+    return _run_async(go())
 
 
 def _commands(cloud):
@@ -138,7 +148,7 @@ def test_newer_command_takes_over():
         second = asyncio.create_task(runner.run([{"A85": 2000}], lambda step: None))
         return await asyncio.gather(first, second)
 
-    assert asyncio.run(go()) == [Outcome.SUPERSEDED, Outcome.CONFIRMED]
+    assert _run_async(go()) == [Outcome.SUPERSEDED, Outcome.CONFIRMED]
     assert (cloud.device["A92"], cloud.device["A85"]) == ("1", "2000")
 
 
@@ -184,24 +194,24 @@ def _client(*answers):
 def test_server_error_at_login_is_not_a_wrong_password(answer):
     _, client = _client(answer)
     with pytest.raises(api.SalusConnectionError):
-        asyncio.run(client.login())
+        _run_async(client.login())
 
 
 @pytest.mark.parametrize("answer", [(403, '{"errorCode": 101, "errorMessage": "no"}'), (401, "{}")])
 def test_wrong_password(answer):
     _, client = _client(answer)
     with pytest.raises(api.SalusAuthError):
-        asyncio.run(client.login())
+        _run_async(client.login())
 
 
 def test_reads_are_tried_again():
     session, client = _client(LOGIN, (502, "Bad gateway"), TimeoutError(), DEVICES)
-    assert [d.serial for d in asyncio.run(client.get_devices())] == ["SRT1"]
+    assert [d.serial for d in _run_async(client.get_devices())] == ["SRT1"]
     assert session.calls == 4
 
 
 def test_expired_token_logs_in_again():
     expired = (500, "<requestFault><errorCode>106</errorCode><errorMsg>Invalid token</errorMsg></requestFault>")
     session, client = _client(LOGIN, expired, LOGIN, DEVICES)
-    assert len(asyncio.run(client.get_devices())) == 1
+    assert len(_run_async(client.get_devices())) == 1
     assert session.calls == 4

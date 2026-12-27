@@ -34,5 +34,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install pytest-homeassistant-custom-component
+      # Home Assistant pins this one in its constraints file, not in its requirements.
+      - run: |
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent)')/package_constraints.txt"
+          pip install "$(grep -i '^habluetooth==' "$constraints")"
       - run: pip list | grep -i homeassistant
       - run: pytest -q
