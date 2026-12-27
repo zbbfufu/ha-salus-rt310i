@@ -40,3 +40,13 @@ jobs:
           pip install "$(grep -i '^habluetooth==' "$constraints")"
       - run: pip list | grep -i homeassistant
       - run: pytest -q
+
+  current-home-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install homeassistant==2026.12.3
+      - run: python tests/smoke_current_ha.py
