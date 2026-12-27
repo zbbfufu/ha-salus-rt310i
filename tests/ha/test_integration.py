@@ -64,7 +64,7 @@ def fake_api():
     with (
         patch("custom_components.salus_rt310i.SalusApi", FakeApi),
         patch("custom_components.salus_rt310i.config_flow.SalusApi", FakeApi),
-        patch("custom_components.salus_rt310i.coordinator.CONFIRM_POLL_INTERVAL", 0),
+        patch("custom_components.salus_rt310i.commands.CONFIRM_POLL_INTERVAL", 0),
     ):
         yield
 
@@ -85,7 +85,7 @@ async def _setup(hass: HomeAssistant) -> FakeApi:
 async def test_setup_and_state(hass: HomeAssistant, fake_api) -> None:
     await _setup(hass)
     state = hass.states.get("climate.my_home")
-    assert state.state == HVACMode.HEAT
+    assert state.state == HVACMode.AUTO
     assert state.attributes["current_temperature"] in (19.4, 19.36)
     assert state.attributes["temperature"] == 18.0
     assert state.attributes["preset_mode"] == "schedule"
@@ -133,6 +133,7 @@ async def test_off_manual_and_back(hass: HomeAssistant, fake_api) -> None:
     await hass.async_block_till_done()
     assert api.writes[:2] == [{"A92": "1"}, {"A89": "0"}]
     assert hass.states.get("climate.my_home").attributes["preset_mode"] == "manual"
+    assert hass.states.get("climate.my_home").state == HVACMode.HEAT
     api.writes.clear()
     await hass.services.async_call(DOMAIN, "resume_schedule", {"entity_id": "climate.my_home"}, blocking=True)
     await hass.async_block_till_done()

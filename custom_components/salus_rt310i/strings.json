@@ -64,7 +64,8 @@
       "room_temperature": { "name": "Room temperature" },
       "target_temperature": { "name": "Target temperature" },
       "frost_protection_temperature": { "name": "Frost protection temperature" },
-      "signal_strength": { "name": "Signal strength" }
+      "signal_strength": { "name": "Signal strength" },
+      "last_report": { "name": "Last report" }
     },
     "binary_sensor": {
       "relay": { "name": "Heating" },
@@ -78,6 +79,7 @@
     "unsupported_hvac_mode": { "message": "HVAC mode {mode} is not supported." },
     "unsupported_preset": { "message": "Preset {preset} is not supported." },
     "holiday_end_before_start": { "message": "The holiday must end after it starts." },
+    "command_not_applied": { "message": "The thermostat did not apply the change. Check it in the Salus app and try again." },
     "invalid_schedule": { "message": "Invalid schedule: {error}" }
   },
   "selector": {

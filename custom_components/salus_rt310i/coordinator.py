@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import logging
-import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -14,20 +14,20 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Attribute, Device, SalusApi, SalusAuthError, SalusError
+from .commands import CommandRunner, Outcome, Step
 from .const import (
     ATTR_HOLIDAY,
     ATTR_MANUAL,
     ATTR_OFF,
-    ATTR_REFRESH,
     ATTR_ROOM_TEMP,
     ATTR_TEMP_HOLD,
     ATTR_DST_DISABLED,
     ATTR_TIMEZONE,
     CONF_AUTO_RESUME,
-    CONFIRM_POLL_INTERVAL,
-    CONFIRM_TIMEOUT,
     DEFAULT_AUTO_RESUME,
     DOMAIN,
+    MAX_FAILED_POLLS,
+    ROOM_TEMP_SENSOR_ERROR,
     SCHEDULE_ATTRS,
 )
 from .schedule import Period, decode_day, thermostat_now
@@ -54,6 +54,17 @@ class SalusState:
             return int(self.value(name))
         except ValueError:
             return None
+
+    @property
+    def room_temperature(self) -> float | None:
+        raw = self.number(ATTR_ROOM_TEMP)
+        return None if raw is None or raw >= ROOM_TEMP_SENSOR_ERROR else raw / 100
+
+    @property
+    def last_report(self) -> datetime | None:
+        """When the thermostat last sent its state to the cloud."""
+        attr = self.attributes.get(ATTR_ROOM_TEMP)
+        return datetime.fromtimestamp(attr.updated / 1000, UTC) if attr and attr.updated else None
 
     @property
     def week(self) -> list[list[Period]]:
@@ -96,8 +107,8 @@ class SalusCoordinator(DataUpdateCoordinator[SalusState]):
         )
         self.api = api
         self.device = device
-        self._write_lock = write_lock
-        self._confirm_task: asyncio.Task | None = None
+        self._commands = CommandRunner(api, device, write_lock)
+        self._failed_polls = 0
         self._last_override_check: datetime | None = None
 
     async def _async_update_data(self) -> SalusState:
@@ -106,8 +117,14 @@ class SalusCoordinator(DataUpdateCoordinator[SalusState]):
         except SalusAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except SalusError as err:
+            self._failed_polls += 1
+            if self.data is not None and self._failed_polls < MAX_FAILED_POLLS:
+                _LOGGER.debug("Poll failed (%d in a row), keeping the last state: %s", self._failed_polls, err)
+                return self.data
             raise UpdateFailed(str(err)) from err
-        state = SalusState(attributes, online)
+        self._failed_polls = 0
+        # A poll during a command must not bring the old values back.
+        state = SalusState(self._with_values(attributes, self._commands.pending), online)
         self._check_override_expiry(state)
         return state
 
@@ -134,58 +151,51 @@ class SalusCoordinator(DataUpdateCoordinator[SalusState]):
                 if previous < start <= now:
                     _LOGGER.debug("Schedule period %s started, ending temporary override", start)
                     self.config_entry.async_create_background_task(
-                        self.hass, self.async_write({ATTR_TEMP_HOLD: 0}), f"{DOMAIN}_resume_schedule"
+                        self.hass, self._async_end_override(previous), f"{DOMAIN}_resume_schedule"
                     )
                     return
             day += timedelta(days=1)
 
-    async def async_write(self, *steps: dict[str, str | int]) -> None:
-        """Write attribute groups one request at a time, then confirm with the thermostat."""
-        async with self._write_lock:
-            for values in steps:
-                try:
-                    await self.api.set_attributes(self.device, values)
-                except SalusAuthError as err:
-                    self.config_entry.async_start_reauth(self.hass)
-                    raise HomeAssistantError(f"Salus login failed: {err}") from err
-                except SalusError as err:
-                    raise HomeAssistantError(f"Could not update the thermostat: {err}") from err
-                self._apply_locally(values)
-        if self._confirm_task is None or self._confirm_task.done():
-            self._confirm_task = self.config_entry.async_create_background_task(
-                self.hass, self._async_confirm(), f"{DOMAIN}_confirm_{self.device.device_id}"
+    async def async_write(self, *steps: Step) -> None:
+        """Write attribute groups one request at a time and check that the thermostat applied them."""
+        try:
+            outcome = await self._commands.run(list(steps), self._apply_locally)
+        except SalusAuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(f"Salus login failed: {err}") from err
+        except SalusError as err:
+            await self.async_refresh()
+            raise HomeAssistantError(f"Could not update the thermostat: {err}") from err
+        if outcome is Outcome.SUPERSEDED:
+            return
+        await self.async_refresh()
+        if outcome is Outcome.REJECTED:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_not_applied"
+            )
+        if outcome is Outcome.UNCONFIRMED:
+            _LOGGER.warning(
+                "The Salus cloud accepted %s but thermostat %s did not report back; it may apply it later",
+                steps,
+                self.device.serial,
             )
 
-    def _apply_locally(self, values: dict[str, str | int]) -> None:
+    def _with_values(self, attributes: dict[str, Attribute], values: Mapping[str, str | int]) -> dict[str, Attribute]:
+        return attributes | {
+            name: Attribute(str(value), attributes.get(name, Attribute("", 0)).updated)
+            for name, value in values.items()
+        }
+
+    def _apply_locally(self, values: Step) -> None:
         if self.data is None:
             return
-        now_ms = int(time.time() * 1000)
-        attributes = dict(self.data.attributes)
-        for name, value in values.items():
-            attributes[name] = Attribute(str(value), now_ms)
-        self.async_set_updated_data(replace(self.data, attributes=attributes))
+        self.async_set_updated_data(
+            replace(self.data, attributes=self._with_values(self.data.attributes, values))
+        )
 
-    async def _async_confirm(self) -> None:
-        """Ask the thermostat for a fresh report so the new state is the real one.
-
-        Writing F=1 switches the thermostat into fast-refresh mode. A room
-        temperature report newer than the F write proves the device has synced.
-        """
+    async def _async_end_override(self, checked: datetime | None) -> None:
         try:
-            async with self._write_lock:
-                await self.api.set_attributes(self.device, {ATTR_REFRESH: 1})
-            attributes, _ = await self.api.get_attributes(self.device)
-            marker = attributes.get(ATTR_REFRESH, Attribute("", 0)).updated
-            deadline = time.monotonic() + CONFIRM_TIMEOUT
-            while time.monotonic() < deadline:
-                await asyncio.sleep(CONFIRM_POLL_INTERVAL)
-                attributes, _ = await self.api.get_attributes(self.device)
-                if attributes.get(ATTR_ROOM_TEMP, Attribute("", 0)).updated > marker:
-                    break
-            else:
-                _LOGGER.debug("Thermostat %s did not report within %ss", self.device.serial, CONFIRM_TIMEOUT)
-            async with self._write_lock:
-                await self.api.set_attributes(self.device, {ATTR_REFRESH: 0})
-        except SalusError as err:
-            _LOGGER.debug("Refresh after write failed: %s", err)
-        await self.async_request_refresh()
+            await self.async_write({ATTR_TEMP_HOLD: 0})
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not end the temporary override, trying again: %s", err)
+            self._last_override_check = checked

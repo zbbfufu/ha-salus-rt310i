@@ -27,6 +27,11 @@ READ_TIMEOUT: Final = 30
 WRITE_TIMEOUT: Final = 90
 CONFIRM_TIMEOUT: Final = 30
 CONFIRM_POLL_INTERVAL: Final = 2
+COMMAND_ATTEMPTS: Final = 2
+# Waits before a failed read is tried again.
+READ_RETRY_DELAYS: Final = (1, 3)
+# Failed polls in a row before the entities become unavailable.
+MAX_FAILED_POLLS: Final = 3
 
 MIN_TEMP: Final = 5.0
 MAX_TEMP: Final = 35.0
@@ -59,8 +64,9 @@ ATTR_RSSI: Final = "rfrssi"
 ATTR_RADIO_VERSION: Final = "version"
 ATTR_REFRESH: Final = "F"
 
-# Special values of A84
+# Special values of A84: anything from 50.00 up is a code, not a temperature.
 ROOM_TEMP_SENSOR_ERROR: Final = 5000
+ROOM_TEMP_NO_READING: Final = 6000
 ROOM_TEMP_LOW: Final = 7000
 ROOM_TEMP_HIGH: Final = 8000
 

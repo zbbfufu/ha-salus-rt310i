@@ -46,6 +46,7 @@ from .const import (
     PRESET_TEMPORARY,
     ROOM_TEMP_HIGH,
     ROOM_TEMP_LOW,
+    ROOM_TEMP_NO_READING,
     ROOM_TEMP_SENSOR_ERROR,
     SCHEDULE_ATTRS,
     SCHEDULE_TYPE_5_2,
@@ -63,7 +64,11 @@ from .coordinator import SalusCoordinator, SalusState
 from .entity import SalusEntity
 from .schedule import Period, ScheduleError, encode_day, next_change, parse_period, period_at, validate_day
 
-PARALLEL_UPDATES = 1
+# A new command takes over the confirmation of the previous one: no need to queue them.
+PARALLEL_UPDATES = 0
+
+# Home Assistant 2026.11 renamed the temperature API to native_*; the old names stop working in 2027.11.
+NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_current_temperature")
 
 PERIOD_SCHEMA = vol.Schema(
     {
@@ -115,7 +120,10 @@ class SalusClimate(SalusEntity, ClimateEntity):
 
     _attr_name = None
     _attr_translation_key = "thermostat"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if NATIVE_TEMPERATURE_API:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
     _attr_target_temperature_step = TEMP_STEP
@@ -140,13 +148,17 @@ class SalusClimate(SalusEntity, ClimateEntity):
 
     @property
     def hvac_modes(self) -> list[HVACMode]:
-        return [HVACMode.COOL if self._cooling else HVACMode.HEAT, HVACMode.OFF]
+        return [HVACMode.AUTO, self._manual_mode, HVACMode.OFF]
+
+    @property
+    def _manual_mode(self) -> HVACMode:
+        return HVACMode.COOL if self._cooling else HVACMode.HEAT
 
     @property
     def hvac_mode(self) -> HVACMode:
         if self._state.flag(ATTR_OFF):
             return HVACMode.OFF
-        return HVACMode.COOL if self._cooling else HVACMode.HEAT
+        return self._manual_mode if self._state.flag(ATTR_MANUAL) else HVACMode.AUTO
 
     @property
     def hvac_action(self) -> HVACAction:
@@ -157,17 +169,24 @@ class SalusClimate(SalusEntity, ClimateEntity):
         return HVACAction.IDLE
 
     @property
-    def current_temperature(self) -> float | None:
-        raw = self._state.number(ATTR_ROOM_TEMP)
-        if raw in (None, ROOM_TEMP_SENSOR_ERROR, ROOM_TEMP_LOW, ROOM_TEMP_HIGH):
-            return None
-        return _celsius(raw)
+    def native_current_temperature(self) -> float | None:
+        return self._state.room_temperature
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         if self._state.flag(ATTR_HOLIDAY) or self._state.flag(ATTR_OFF):
             return _celsius(self._state.number(ATTR_FROST_TEMP))
         return _celsius(self._state.number(ATTR_SETPOINT))
+
+    if not NATIVE_TEMPERATURE_API:
+
+        @property
+        def current_temperature(self) -> float | None:
+            return self.native_current_temperature
+
+        @property
+        def target_temperature(self) -> float | None:
+            return self.native_target_temperature
 
     @property
     def preset_mode(self) -> str | None:
@@ -198,6 +217,7 @@ class SalusClimate(SalusEntity, ClimateEntity):
         raw_room = state.number(ATTR_ROOM_TEMP)
         attrs["room_sensor"] = {
             ROOM_TEMP_SENSOR_ERROR: "error",
+            ROOM_TEMP_NO_READING: "error",
             ROOM_TEMP_LOW: "low",
             ROOM_TEMP_HIGH: "high",
         }.get(raw_room, "ok")
@@ -217,7 +237,7 @@ class SalusClimate(SalusEntity, ClimateEntity):
         return [{ATTR_HOLIDAY: 0}] if self._state.flag(ATTR_HOLIDAY) else []
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        if (mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
+        if (mode := kwargs.get(ATTR_HVAC_MODE)) is not None and mode != self.hvac_mode:
             await self.async_set_hvac_mode(mode)
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
             return
@@ -240,9 +260,10 @@ class SalusClimate(SalusEntity, ClimateEntity):
         if hvac_mode == HVACMode.OFF:
             if not self._state.flag(ATTR_OFF):
                 await self.coordinator.async_write({ATTR_OFF: 1})
-        elif hvac_mode in (HVACMode.HEAT, HVACMode.COOL):
-            if self._state.flag(ATTR_OFF):
-                await self.coordinator.async_write({ATTR_OFF: 0})
+        elif hvac_mode == HVACMode.AUTO:
+            await self.async_set_preset_mode(PRESET_SCHEDULE)
+        elif hvac_mode == self._manual_mode:
+            await self.async_set_preset_mode(PRESET_MANUAL)
         else:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -251,7 +272,9 @@ class SalusClimate(SalusEntity, ClimateEntity):
             )
 
     async def async_turn_on(self) -> None:
-        await self.async_set_hvac_mode(HVACMode.HEAT)
+        """Go back to the mode the thermostat had before it was turned off."""
+        if self._state.flag(ATTR_OFF):
+            await self.coordinator.async_write({ATTR_OFF: 0})
 
     async def async_turn_off(self) -> None:
         await self.async_set_hvac_mode(HVACMode.OFF)

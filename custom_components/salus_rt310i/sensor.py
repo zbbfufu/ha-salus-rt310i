@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -18,12 +19,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import SalusConfigEntry
 from .const import (
     ATTR_FROST_TEMP,
-    ATTR_ROOM_TEMP,
     ATTR_RSSI,
     ATTR_SETPOINT,
-    ROOM_TEMP_HIGH,
-    ROOM_TEMP_LOW,
-    ROOM_TEMP_SENSOR_ERROR,
 )
 from .coordinator import SalusState
 from .entity import SalusEntity
@@ -34,9 +31,7 @@ PARALLEL_UPDATES = 0
 def _temperature(name: str) -> Callable[[SalusState], float | None]:
     def read(state: SalusState) -> float | None:
         raw = state.number(name)
-        if raw is None or raw in (ROOM_TEMP_SENSOR_ERROR, ROOM_TEMP_LOW, ROOM_TEMP_HIGH):
-            return None
-        return raw / 100
+        return None if raw is None else raw / 100
 
     return read
 
@@ -50,7 +45,7 @@ def _rssi(state: SalusState) -> int | None:
 
 @dataclass(frozen=True, kw_only=True)
 class SalusSensorDescription(SensorEntityDescription):
-    value_fn: Callable[[SalusState], float | int | None]
+    value_fn: Callable[[SalusState], float | int | datetime | None]
 
 
 SENSORS: tuple[SalusSensorDescription, ...] = (
@@ -61,7 +56,7 @@ SENSORS: tuple[SalusSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         suggested_display_precision=1,
-        value_fn=_temperature(ATTR_ROOM_TEMP),
+        value_fn=lambda state: state.room_temperature,
     ),
     SalusSensorDescription(
         key="target_temperature",
@@ -90,6 +85,13 @@ SENSORS: tuple[SalusSensorDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=_rssi,
     ),
+    SalusSensorDescription(
+        key="last_report",
+        translation_key="last_report",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda state: state.last_report,
+    ),
 )
 
 
@@ -113,5 +115,5 @@ class SalusSensor(SalusEntity, SensorEntity):
         self.entity_description = description
 
     @property
-    def native_value(self) -> float | int | None:
+    def native_value(self) -> float | int | datetime | None:
         return self.entity_description.value_fn(self.coordinator.data)

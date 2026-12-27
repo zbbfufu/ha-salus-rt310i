@@ -14,7 +14,8 @@ and set a holiday.
 
 - Sign in with the e-mail and password of the official app. Every thermostat linked to the
   account is discovered automatically: no device IDs or serial numbers to type in.
-- **Climate entity** with heat (or cool) / off, target temperature 5–35 °C in 0.5 °C steps,
+- **Climate entity** with auto (weekly schedule), heat or cool (manual) and off, target temperature
+  5–35 °C in 0.5 °C steps,
   and the current heating action.
 - **Presets** that match the thermostat's modes:
 
@@ -86,6 +87,7 @@ For a thermostat called *My Home*:
 | `sensor.my_home_target_temperature` | Current target |
 | `sensor.my_home_frost_protection_temperature` | Frost protection setpoint (diagnostic) |
 | `sensor.my_home_signal_strength` | Radio signal, dBm (diagnostic, disabled) |
+| `sensor.my_home_last_report` | When the thermostat last sent its state (diagnostic) |
 | `binary_sensor.my_home_heating` | Relay is on: the boiler is heating |
 | `binary_sensor.my_home_frost_protection_active` | Heating because of frost protection or pre-heat |
 | `binary_sensor.my_home_holiday` | Holiday mode is on |
@@ -113,7 +115,9 @@ For a thermostat called *My Home*:
 | Set temperature in *Manual* | new manual target |
 | Set temperature when *Off* or on *Holiday* | refused: turn it on or cancel the holiday first |
 | HVAC mode *Off* | thermostat off, only frost protection stays active |
-| HVAC mode *Heat* from *Off* | back to the mode it had before |
+| HVAC mode *Auto* | follows the schedule, ends an override or a holiday |
+| HVAC mode *Heat* | manual mode |
+| `climate.turn_on` from *Off* | back to the mode it had before |
 | Preset *Schedule* | ends override, manual mode and off |
 | Preset *Holiday* | holiday from now for the configured number of days |
 
@@ -237,14 +241,16 @@ and the app reads and writes them:
   override, `A89` off, `A92` manual, `A00`–`A06` schedule Monday–Sunday, `S09` frost
   temperature, `S10`–`S12` holiday.
 - A write first lands in the cloud. Writing `F=1` asks the thermostat for a fast report; a
-  room temperature report newer than that write confirms the change, then `F=0` is written.
+  room temperature report newer than that write shows what the thermostat really applied, then
+  `F=0` is written. A change it did not apply is sent once more, then reported as an error.
+- Failed reads are tried again; entities become unavailable after three failed polls in a row.
 
 ## Troubleshooting
 
 - **Invalid authentication**: check the login in the official app. Accounts must be activated
   by e-mail.
 - **Changes appear late**: the thermostat syncs every few seconds when asked and less often
-  otherwise. The state is confirmed in the background after each change.
+  otherwise. An action ends once its change is confirmed, which can take 30 seconds or more.
 - **Debug logging**:
 
   ```yaml

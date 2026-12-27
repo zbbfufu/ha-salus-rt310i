@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import hashlib
+import json
 import logging
 from typing import Any
 import xml.etree.ElementTree as ET
 
 import aiohttp
 
-from .const import API_LOGIN_URL, API_V1_URL, READ_TIMEOUT, WRITE_TIMEOUT
+from .const import API_LOGIN_URL, API_V1_URL, READ_RETRY_DELAYS, READ_TIMEOUT, WRITE_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ def parse_v1(text: str) -> ET.Element:
         name = _local(element.tag)
         if name == "errorCode":
             code = int((element.text or "0").strip() or 0)
-            message = next((e.text for e in _iter_local(root, "errorMessage")), None) or ""
+            message = next((e.text for tag in ("errorMsg", "errorMessage") for e in _iter_local(root, tag)), None) or ""
             raise SalusError(f"Salus cloud error {code}: {message}".strip(), code)
         if name in ("faultstring", "Text") and element.text:
             raise SalusError(f"Salus cloud fault: {element.text}")
@@ -134,17 +135,24 @@ class SalusApi:
                 API_LOGIN_URL, json=payload, timeout=aiohttp.ClientTimeout(total=READ_TIMEOUT)
             ) as resp:
                 text = await resp.text()
-                try:
-                    data: dict[str, Any] = await resp.json(content_type=None)
-                except ValueError as err:
-                    raise SalusConnectionError(f"Unexpected login answer (HTTP {resp.status}): {text[:200]!r}") from err
+                status = resp.status
         except (aiohttp.ClientError, TimeoutError) as err:
             raise SalusConnectionError(f"Cannot reach the Salus cloud: {err}") from err
+
+        try:
+            data: Any = json.loads(text)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise SalusConnectionError(f"Unexpected login answer (HTTP {status}): {text[:200]!r}")
 
         code = data.get("errorCode", data.get("ErrorCode"))
         if code is not None or "securityToken" not in data:
             message = data.get("errorMessage", data.get("ErrorMessage", "login failed"))
             code = int(code) if code is not None else None
+            if code is None and status not in (401, 403):
+                # A server problem, not a wrong password: do not ask the user to sign in again.
+                raise SalusConnectionError(f"Login failed (HTTP {status}): {message}")
             if code in AUTH_ERRORS or code is None:
                 raise SalusAuthError(f"Login failed ({code}): {message}", code)
             raise SalusError(f"Login failed ({code}): {message}", code)
@@ -180,10 +188,20 @@ class SalusApi:
                 raise
         raise SalusError("Unreachable")
 
+    async def _read(self, method: str, params: dict[str, str]) -> ET.Element:
+        """Call a read-only method, trying again when the cloud does not answer."""
+        for delay in READ_RETRY_DELAYS:
+            try:
+                return await self._call(method, params)
+            except SalusConnectionError as err:
+                _LOGGER.debug("%s, trying again in %s s", err, delay)
+                await asyncio.sleep(delay)
+        return await self._call(method, params)
+
     async def get_devices(self) -> list[Device]:
         if self.user_id is None:
             await self.login()
-        root = await self._call("getDeviceList", {"userId": str(self.user_id)})
+        root = await self._read("getDeviceList", {"userId": str(self.user_id)})
         devices = []
         for item in _iter_local(root, "devList"):
             device_id = _child_text(item, "devId")
@@ -202,7 +220,7 @@ class SalusApi:
         params = {"devId": device.device_id}
         if device.type_id:
             params["deviceTypeId"] = device.type_id
-        root = await self._call("getDeviceAttributesWithValues", params)
+        root = await self._read("getDeviceAttributesWithValues", params)
         attributes = parse_attributes(root)
         presence = next((e.text for e in _iter_local(root, "presenceInfo")), None)
         if presence is None:
