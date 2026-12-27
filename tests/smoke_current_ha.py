@@ -22,6 +22,7 @@ PACKAGE = "custom_components.salus_rt310i"
 for name in ("config_flow", "binary_sensor", "sensor", "climate"):
     importlib.import_module(f"{PACKAGE}.{name}")
 climate = sys.modules[f"{PACKAGE}.climate"]
+sensor = sys.modules[f"{PACKAGE}.sensor"]
 coordinator = sys.modules[f"{PACKAGE}.coordinator"]
 api = sys.modules[f"{PACKAGE}.api"]
 
@@ -44,6 +45,13 @@ async def main() -> None:
         assert attributes["temperature"] == 21.5
         assert (attributes["min_temp"], attributes["max_temp"]) == (5, 35)
         assert attributes["preset_mode"] == "temporary_override"
+        assert {"schedule", "thermostat_time"} <= entity._Entity__combined_unrecorded_attributes
+        description = next(d for d in sensor.SENSORS if d.key == "heating_rate")
+        assert sensor.SalusSensor(fake, description).native_value == 100
+        fake.data = coordinator.SalusState({"A87": api.Attribute("0", 1)}, True)
+        assert sensor.SalusSensor(fake, description).native_value == 0
+        fake.data = coordinator.SalusState({}, True)
+        assert sensor.SalusSensor(fake, description).native_value is None
         assert climate.NATIVE_TEMPERATURE_API == hasattr(ClimateEntity, "native_current_temperature")
         print("native temperature API:", climate.NATIVE_TEMPERATURE_API)
     finally:

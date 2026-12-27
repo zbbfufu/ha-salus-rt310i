@@ -63,6 +63,7 @@
     "sensor": {
       "room_temperature": { "name": "Room temperature" },
       "target_temperature": { "name": "Target temperature" },
+      "heating_rate": { "name": "Heating rate" },
       "frost_protection_temperature": { "name": "Frost protection temperature" },
       "signal_strength": { "name": "Signal strength" },
       "last_report": { "name": "Last report" }

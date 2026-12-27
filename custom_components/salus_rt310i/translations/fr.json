@@ -63,6 +63,7 @@
     "sensor": {
       "room_temperature": { "name": "Température ambiante" },
       "target_temperature": { "name": "Température de consigne" },
+      "heating_rate": { "name": "Taux de chauffe" },
       "frost_protection_temperature": { "name": "Température hors-gel" },
       "signal_strength": { "name": "Force du signal" },
       "last_report": { "name": "Dernière mesure reçue" }

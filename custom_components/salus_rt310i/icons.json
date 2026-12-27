@@ -14,6 +14,9 @@
         }
       }
     },
+    "sensor": {
+      "heating_rate": { "default": "mdi:fire-circle" }
+    },
     "binary_sensor": {
       "relay": { "default": "mdi:fire" },
       "frost_protection": { "default": "mdi:snowflake-thermometer" },

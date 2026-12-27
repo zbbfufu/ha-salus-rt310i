@@ -12,13 +12,19 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory, UnitOfTemperature
+from homeassistant.const import (
+    PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SalusConfigEntry
 from .const import (
     ATTR_FROST_TEMP,
+    ATTR_RELAY,
     ATTR_RSSI,
     ATTR_SETPOINT,
 )
@@ -34,6 +40,12 @@ def _temperature(name: str) -> Callable[[SalusState], float | None]:
         return None if raw is None else raw / 100
 
     return read
+
+
+def _heating_rate(state: SalusState) -> int | None:
+    if state.value(ATTR_RELAY) == "":
+        return None
+    return 100 if state.flag(ATTR_RELAY) else 0
 
 
 def _rssi(state: SalusState) -> int | None:
@@ -66,6 +78,16 @@ SENSORS: tuple[SalusSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         suggested_display_precision=1,
         value_fn=_temperature(ATTR_SETPOINT),
+    ),
+    # The relay as a number: long-term statistics only cover numeric sensors, and
+    # their hourly mean is then the share of the hour spent heating.
+    SalusSensorDescription(
+        key="heating_rate",
+        translation_key="heating_rate",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        value_fn=_heating_rate,
     ),
     SalusSensorDescription(
         key="frost_protection_temperature",

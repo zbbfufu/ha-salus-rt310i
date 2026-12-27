@@ -30,7 +30,7 @@ and set a holiday.
   same every day, weekdays/weekend (5/2), or each day separately. The schedule is shown as an
   attribute of the climate entity and is written with the `salus_rt310i.set_schedule` action.
 - **Holiday** with exact start and end dates (`salus_rt310i.set_holiday`).
-- Sensors: room temperature, target temperature, frost protection temperature, radio signal
+- Sensors: room temperature, target temperature, heating rate, frost protection temperature, radio signal
   strength (disabled by default).
 - Binary sensors: heating relay, frost protection active, holiday, battery, online.
 - After every change the integration asks the thermostat for a fresh report, so Home Assistant
@@ -85,6 +85,7 @@ For a thermostat called *My Home*:
 | `climate.my_home` | Thermostat |
 | `sensor.my_home_room_temperature` | Room temperature (`unknown` when the probe reports an error, LO or HI) |
 | `sensor.my_home_target_temperature` | Current target |
+| `sensor.my_home_heating_rate` | 100 % while the relay is on, 0 % otherwise. Its hourly mean in the long-term statistics is the share of the hour spent heating |
 | `sensor.my_home_frost_protection_temperature` | Frost protection setpoint (diagnostic) |
 | `sensor.my_home_signal_strength` | Radio signal, dBm (diagnostic, disabled) |
 | `sensor.my_home_last_report` | When the thermostat last sent its state (diagnostic) |
@@ -102,7 +103,7 @@ For a thermostat called *My Home*:
 | `schedule` | `{"monday": [{"time": "06:30", "temperature": 21.0}, ...], ...}` |
 | `schedule_temperature` | temperature of the period in force now |
 | `next_change`, `next_temperature` | next period start (thermostat time) and its temperature |
-| `thermostat_time` | the thermostat's local clock |
+| `thermostat_time` | the thermostat's local clock (like `schedule`, not kept in the history) |
 | `frost_protection_temperature`, `manual_setpoint` | °C |
 | `holiday`, `holiday_start`, `holiday_end` | holiday state and dates |
 | `room_sensor` | `ok`, `error`, `low` or `high` |

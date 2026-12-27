@@ -93,6 +93,11 @@ async def test_setup_and_state(hass: HomeAssistant, fake_api) -> None:
     assert state.attributes["schedule"]["monday"][0] == {"time": "04:30", "temperature": 17.0}
     assert hass.states.get("sensor.my_home_room_temperature").state == "19.36"
     assert hass.states.get("binary_sensor.my_home_heating").state == "off"
+    rate = hass.states.get("sensor.my_home_heating_rate")
+    assert rate.state == "0"
+    assert (rate.attributes["state_class"], rate.attributes["unit_of_measurement"]) == ("measurement", "%")
+    unrecorded = hass.states.get("climate.my_home").state_info["unrecorded_attributes"]
+    assert {"schedule", "thermostat_time"} <= unrecorded
 
 
 async def test_bad_login(hass: HomeAssistant, fake_api) -> None:

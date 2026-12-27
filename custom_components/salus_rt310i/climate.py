@@ -120,6 +120,8 @@ class SalusClimate(SalusEntity, ClimateEntity):
 
     _attr_name = None
     _attr_translation_key = "thermostat"
+    # The clock changes every minute: recording it would store the whole schedule each time.
+    _unrecorded_attributes = frozenset({"schedule", "thermostat_time"})
     if NATIVE_TEMPERATURE_API:
         _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     else:
