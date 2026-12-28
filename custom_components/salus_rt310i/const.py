@@ -16,11 +16,14 @@ CONF_PASSWORD_HASH: Final = "password_hash"
 CONF_USER_ID: Final = "user_id"
 CONF_AUTO_RESUME: Final = "auto_resume_schedule"
 CONF_AWAY_DAYS: Final = "away_duration_days"
+CONF_REPORT_INTERVAL: Final = "report_interval"
 
 DEFAULT_SCAN_INTERVAL: Final = 30
 MIN_SCAN_INTERVAL: Final = 10
 DEFAULT_AUTO_RESUME: Final = True
 DEFAULT_AWAY_DAYS: Final = 30
+# Minutes without news before the thermostat is asked for a report. 0 turns it off.
+DEFAULT_REPORT_INTERVAL: Final = 30
 
 READ_TIMEOUT: Final = 30
 # Writes may take 30+ s: the cloud waits for the thermostat to accept them.

@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 import logging
+import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -24,7 +25,9 @@ from .const import (
     ATTR_DST_DISABLED,
     ATTR_TIMEZONE,
     CONF_AUTO_RESUME,
+    CONF_REPORT_INTERVAL,
     DEFAULT_AUTO_RESUME,
+    DEFAULT_REPORT_INTERVAL,
     DOMAIN,
     MAX_FAILED_POLLS,
     ROOM_TEMP_SENSOR_ERROR,
@@ -110,6 +113,7 @@ class SalusCoordinator(DataUpdateCoordinator[SalusState]):
         self._commands = CommandRunner(api, device, write_lock)
         self._failed_polls = 0
         self._last_override_check: datetime | None = None
+        self._last_report_request: float | None = None
 
     async def _async_update_data(self) -> SalusState:
         try:
@@ -126,7 +130,38 @@ class SalusCoordinator(DataUpdateCoordinator[SalusState]):
         # A poll during a command must not bring the old values back.
         state = SalusState(self._with_values(attributes, self._commands.pending), online)
         self._check_override_expiry(state)
+        self._check_report_age(state)
         return state
+
+    def _check_report_age(self, state: SalusState) -> None:
+        """Ask for a report when the thermostat has been silent for too long.
+
+        Left alone, it can stay silent for hours while the room temperature
+        moves by less than about half a degree.
+        """
+        minutes = self.config_entry.options.get(CONF_REPORT_INTERVAL, DEFAULT_REPORT_INTERVAL)
+        if not minutes or not state.online:
+            return
+        now = time.monotonic()
+        if self._last_report_request is not None and now - self._last_report_request < minutes * 60:
+            return
+        if state.last_report is not None and datetime.now(UTC) - state.last_report < timedelta(minutes=minutes):
+            return
+        self._last_report_request = now
+        self.config_entry.async_create_background_task(
+            self.hass, self._async_request_report(), f"{DOMAIN}_request_report"
+        )
+
+    async def _async_request_report(self) -> None:
+        try:
+            outcome = await self._commands.refresh()
+        except SalusAuthError:
+            self.config_entry.async_start_reauth(self.hass)
+            return
+        if outcome is Outcome.CONFIRMED:
+            await self.async_refresh()
+        else:
+            _LOGGER.debug("No fresh report from thermostat %s: %s", self.device.serial, outcome.value)
 
     def _check_override_expiry(self, state: SalusState) -> None:
         """Return to the schedule when a new period starts, like the official app.

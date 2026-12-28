@@ -152,6 +152,49 @@ def test_newer_command_takes_over():
     assert (cloud.device["A92"], cloud.device["A85"]) == ("1", "2000")
 
 
+def test_refresh_brings_a_fresh_report():
+    cloud = FakeCloud()
+    cloud.device["A84"] = "2050"
+
+    async def go():
+        return await commands.CommandRunner(cloud, DEVICE, asyncio.Lock()).refresh()
+
+    assert _run_async(go()) is Outcome.CONFIRMED
+    assert cloud.writes == [{"F": 1}, {"F": 0}]
+    assert cloud.shadow["A84"][0] == "2050"
+
+
+def test_refresh_leaves_a_running_command_alone():
+    cloud = FakeCloud(drop=99)
+
+    async def go():
+        runner = commands.CommandRunner(cloud, DEVICE, asyncio.Lock())
+        command = asyncio.create_task(runner.run([{"A85": 2150}], lambda step: None))
+        await asyncio.sleep(0)
+        during_send = await runner.refresh()
+        while {"F": 1} not in cloud.writes:
+            await asyncio.sleep(0)
+        during_confirmation = await runner.refresh()
+        return during_send, during_confirmation, await command
+
+    assert _run_async(go()) == (Outcome.SUPERSEDED, Outcome.SUPERSEDED, Outcome.REJECTED)
+
+
+def test_command_takes_over_a_refresh():
+    cloud = FakeCloud()
+
+    async def go():
+        runner = commands.CommandRunner(cloud, DEVICE, asyncio.Lock())
+        refresh = asyncio.create_task(runner.refresh())
+        while not cloud.writes:
+            await asyncio.sleep(0)
+        return await runner.run([{"A85": 2150}], lambda step: None), await refresh
+
+    assert _run_async(go()) == (Outcome.CONFIRMED, Outcome.SUPERSEDED)
+    assert cloud.device["A85"] == "2150"
+    assert cloud.shadow["F"][0] == "0"
+
+
 def test_escaped_schedule_matches():
     assert commands.normalise("0&lt;0D") == commands.normalise("0<0D")
 

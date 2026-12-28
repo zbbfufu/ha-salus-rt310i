@@ -34,11 +34,13 @@
         "title": "Salus RT310i options",
         "data": {
           "scan_interval": "Polling interval",
+          "report_interval": "Ask for a report after",
           "auto_resume_schedule": "Return to the schedule when the next period starts",
           "away_duration_days": "Length of the away (holiday) preset"
         },
         "data_description": {
           "scan_interval": "How often to read the thermostat from the cloud, in seconds.",
+          "report_interval": "When the thermostat has sent nothing for this many minutes, ask it for a fresh report. Without this, the temperature and the heating state can be hours old. Costs some battery; 0 turns it off.",
           "auto_resume_schedule": "A temperature change in schedule mode is a temporary override. When enabled, the override ends at the start of the next schedule period, like in the official app.",
           "away_duration_days": "Selecting the away preset starts a holiday now for this many days. Use the set_holiday action for exact dates."
         }

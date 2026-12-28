@@ -78,7 +78,10 @@ async def _setup(hass: HomeAssistant) -> FakeApi:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "password" not in result["data"]
     assert result["data"]["user_id"] == "42"
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # The fake reports are old, so a fresh one is asked for at once.
+    assert FakeApi.last.writes == [{"F": "1"}, {"F": "0"}]
+    FakeApi.last.writes.clear()
     return FakeApi.last
 
 
@@ -184,3 +187,17 @@ async def test_holiday(hass: HomeAssistant, fake_api) -> None:
     state = hass.states.get("climate.my_home")
     assert state.attributes["preset_mode"] == "away"
     assert state.attributes["temperature"] == 9.0
+
+
+async def test_report_requests_can_be_turned_off(hass: HomeAssistant, fake_api) -> None:
+    await _setup(hass)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"scan_interval": 30, "report_interval": 0, "auto_resume_schedule": True, "away_duration_days": 30},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("sensor.my_home_room_temperature").state == "19.36"
+    assert FakeApi.last.writes == []

@@ -34,11 +34,13 @@
         "title": "Options Salus RT310i",
         "data": {
           "scan_interval": "Intervalle d'interrogation",
+          "report_interval": "Demander une mesure après",
           "auto_resume_schedule": "Revenir au programme au début de la période suivante",
           "away_duration_days": "Durée du préréglage d'absence (vacances)"
         },
         "data_description": {
           "scan_interval": "Fréquence de lecture du thermostat depuis le cloud, en secondes.",
+          "report_interval": "Si le thermostat n'a rien envoyé depuis ce nombre de minutes, lui demander une mesure fraîche. Sans cela, la température et l'état de chauffe peuvent dater de plusieurs heures. Use un peu les piles ; 0 pour désactiver.",
           "auto_resume_schedule": "En mode programme, un changement de température est une dérogation temporaire. Si cette option est activée, la dérogation prend fin au début de la période suivante du programme, comme dans l'application officielle.",
           "away_duration_days": "Choisir le préréglage d'absence démarre immédiatement des vacances de ce nombre de jours. Utilisez l'action set_holiday pour des dates précises."
         }

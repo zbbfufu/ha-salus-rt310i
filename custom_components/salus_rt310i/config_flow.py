@@ -25,10 +25,12 @@ from .api import SalusApi, SalusAuthError, SalusError, hash_password, legacy_pas
 from .const import (
     CONF_AUTO_RESUME,
     CONF_AWAY_DAYS,
+    CONF_REPORT_INTERVAL,
     CONF_PASSWORD_HASH,
     CONF_USER_ID,
     DEFAULT_AUTO_RESUME,
     DEFAULT_AWAY_DAYS,
+    DEFAULT_REPORT_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MIN_SCAN_INTERVAL,
@@ -132,6 +134,7 @@ class SalusOptionsFlow(OptionsFlow):
             return self.async_create_entry(
                 data={
                     CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                    CONF_REPORT_INTERVAL: int(user_input[CONF_REPORT_INTERVAL]),
                     CONF_AUTO_RESUME: user_input[CONF_AUTO_RESUME],
                     CONF_AWAY_DAYS: int(user_input[CONF_AWAY_DAYS]),
                 }
@@ -144,6 +147,13 @@ class SalusOptionsFlow(OptionsFlow):
                 ): NumberSelector(
                     NumberSelectorConfig(
                         min=MIN_SCAN_INTERVAL, max=600, step=1, unit_of_measurement="s", mode=NumberSelectorMode.BOX
+                    )
+                ),
+                vol.Required(
+                    CONF_REPORT_INTERVAL, default=options.get(CONF_REPORT_INTERVAL, DEFAULT_REPORT_INTERVAL)
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=720, step=5, unit_of_measurement="min", mode=NumberSelectorMode.BOX
                     )
                 ),
                 vol.Required(

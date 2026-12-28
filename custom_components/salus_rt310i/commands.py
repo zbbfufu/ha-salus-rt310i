@@ -83,6 +83,12 @@ class CommandRunner:
             if generation == self._generation:
                 self._steps = []
 
+    async def refresh(self) -> Outcome:
+        """Ask the thermostat for a fresh report, unless a command is already doing it."""
+        if self._send_lock.locked() or self._steps:
+            return Outcome.SUPERSEDED
+        return await self.run([], lambda step: None)
+
     async def _write(self, values: Step) -> bool:
         async with self._request_lock:
             await self._api.set_attributes(self._device, values)

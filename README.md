@@ -73,6 +73,7 @@ different for every account, so they are never configured by hand and never stor
 | Option | Default | Description |
 |---|---|---|
 | Polling interval | 30 s | How often the cloud is read. |
+| Ask for a report after | 30 min | The thermostat can stay silent for hours. After this long without news, it is asked for a fresh report. Uses some battery; 0 turns it off. |
 | Return to the schedule when the next period starts | on | Ends a temporary override at the next schedule period, like the official app. |
 | Length of the away (holiday) preset | 30 days | Duration used when the *Holiday* preset is selected. |
 
